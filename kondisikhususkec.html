@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Data Kondisi Khusus Kecamatan</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+
+<style>
+body{font-family:Arial;padding:20px;background:#f4f6fb;}
+h3{text-align:center;margin-bottom:20px}
+
+select,button{
+padding:6px 8px;
+margin-right:10px;
+border-radius:4px;
+border:1px solid #ccc;
+}
+
+button{
+background:#0d47a1;
+color:white;
+cursor:pointer;
+}
+button:hover{background:#1565c0}
+
+table{
+border-collapse:collapse;
+width:100%;
+font-size:12px;
+background:white;
+}
+
+th,td{
+border:1px solid #ccc;
+padding:4px;
+text-align:center;
+}
+
+thead th{background:#0d47a1;color:white}
+tbody tr:hover{background:#f1f6ff}
+
+tfoot td{
+font-weight:bold;
+background:#e3f0ff;
+}
+
+.table-wrapper{
+overflow:auto;
+box-shadow:0 4px 12px rgba(0,0,0,0.05);
+border-radius:6px;
+}
+
+canvas{
+margin-top:30px;
+background:white;
+padding:10px;
+border-radius:8px;
+}
+</style>
+</head>
+<body>
+
+<div id="main-content"></div>
+
+<script>
+
+// ================= DATA =================
+const desaList=[
+"CURAHPOH","JETIS","KUPANG","LOCARE","PAKUWESI",
+"PENAMBANGAN","PETUNG","PONCOGATI","SELOLEMBU",
+"SUMBER SALAK","SUMBER SUKO","CURAHDAMI"
+];
+
+const bulanList=[
+"Januari","Februari","Maret","April","Mei","Juni",
+"Juli","Agustus","September","Oktober","November","Desember"
+];
+
+const tahunList=[2026,2027,2028,2029,2030];
+
+const fields=[
+{key:"yatim",label:"Anak Yatim"},
+{key:"janda",label:"Janda <70"},
+{key:"stunting",label:"Stunting"},
+{key:"difabel",label:"Difabel"},
+{key:"rtm_total",label:"RTM Total"},
+{key:"desil1",label:"Desil 1"},
+{key:"desil2",label:"Desil 2"},
+{key:"desil3",label:"Desil 3"},
+{key:"desil4",label:"Desil 4"},
+{key:"desil5",label:"Desil 5"},
+{key:"desil6",label:"Desil 6"},
+{key:"desil7",label:"Desil 7"},
+{key:"desil8",label:"Desil 8"},
+{key:"rtlh",label:"RTLH"}
+];
+
+// ================= MAIN =================
+function dataKecamatan(){
+
+const c=document.getElementById("main-content");
+
+c.innerHTML=`
+<h3>DATA KONDISI KHUSUS<br>
+<span style="font-size:16px;">KECAMATAN CURAHDAMI</span>
+</h3>
+
+<label>Bulan:</label>
+<select class="filterBulan">
+<option value="">-- Semua --</option>
+${bulanList.map(b=>`<option>${b}</option>`).join('')}
+</select>
+
+<label>Tahun:</label>
+<select class="filterTahun">
+<option value="">-- Semua --</option>
+${tahunList.map(t=>`<option>${t}</option>`).join('')}
+</select>
+
+<button class="btnFilter">Filter</button>
+<button class="btnPDF">Export PDF</button>
+
+<div class="table-wrapper">
+<table id="tableKondisi">
+<thead>
+<tr>
+<th>No</th>
+<th>Desa</th>
+<th>Bulan</th>
+<th>Tahun</th>
+${fields.map(f=>`<th>${f.label}</th>`).join('')}
+<th>Total</th>
+</tr>
+</thead>
+<tbody id="tb"></tbody>
+<tfoot id="tf"></tfoot>
+</table>
+</div>
+
+<canvas id="chart" height="120"></canvas>
+`;
+
+document.querySelector('.btnFilter').onclick=render;
+document.querySelector('.btnPDF').onclick=exportPDF;
+
+render();
+}
+
+// ================= RENDER =================
+function render(){
+
+let data;
+try{
+data = JSON.parse(localStorage.getItem("dataKondisi")) || {};
+}catch{
+data = {};
+}
+
+const tb=document.getElementById("tb");
+const tf=document.getElementById("tf");
+
+const fB=document.querySelector('.filterBulan').value;
+const fT=document.querySelector('.filterTahun').value;
+
+tb.innerHTML="";
+tf.innerHTML="";
+
+let no=0;
+let totalField={};
+fields.forEach(f=>totalField[f.key]=0);
+
+let totalAll=0;
+
+// ===== TABEL =====
+desaList.forEach(desa=>{
+
+const rows=(data[desa]||[]).filter(r=>
+(!fB||r.bulan===fB)&&(!fT||r.tahun==fT)
+);
+
+rows.forEach(r=>{
+no++;
+
+let totalRow=0;
+
+fields.forEach(f=>{
+let val=Number(r[f.key]||0);
+totalField[f.key]+=val;
+totalRow+=val;
+});
+
+totalAll+=totalRow;
+
+tb.innerHTML+=`
+<tr>
+<td>${no}</td>
+<td>${desa}</td>
+<td>${r.bulan}</td>
+<td>${r.tahun}</td>
+${fields.map(f=>`<td>${r[f.key]||0}</td>`).join('')}
+<td>${totalRow}</td>
+</tr>`;
+});
+
+});
+
+if(no===0){
+tb.innerHTML=`<tr><td colspan="100%">DATA BELUM ADA</td></tr>`;
+}
+
+tf.innerHTML=`
+<tr>
+<td colspan="4">TOTAL</td>
+${fields.map(f=>`<td>${totalField[f.key]}</td>`).join('')}
+<td>${totalAll}</td>
+</tr>`;
+
+// ================= GRAFIK PER DESA =================
+const ctx=document.getElementById("chart");
+
+// FIX ERROR DESTROY
+if(window.chart && typeof window.chart.destroy==="function"){
+window.chart.destroy();
+}
+
+// total per desa
+let totalPerDesa={};
+desaList.forEach(d=>totalPerDesa[d]=0);
+
+desaList.forEach(desa=>{
+(data[desa]||[]).forEach(r=>{
+if((!fB||r.bulan===fB)&&(!fT||r.tahun==fT)){
+fields.forEach(f=>{
+totalPerDesa[desa]+=Number(r[f.key]||0);
+});
+}
+});
+});
+
+const labels = Object.keys(totalPerDesa);
+const values = Object.values(totalPerDesa);
+
+// cek kosong
+const totalSemua = values.reduce((a,b)=>a+b,0);
+if(totalSemua===0){
+ctx.style.display="none";
+return;
+}else{
+ctx.style.display="block";
+}
+
+// warna otomatis
+const colors = labels.map((_,i)=>`hsl(${i*40},70%,60%)`);
+
+window.chart=new Chart(ctx,{
+type:'bar',
+data:{
+labels:labels,
+datasets:[{
+label:"Total Kondisi Khusus per Desa",
+data:values,
+backgroundColor:colors
+}]
+},
+options:{
+responsive:true,
+plugins:{
+legend:{display:false},
+title:{
+display:true,
+text:"Grafik Kondisi Khusus per Desa"
+}
+},
+scales:{
+y:{beginAtZero:true}
+}
+}
+});
+}
+
+// ================= PDF =================
+function exportPDF(){
+const { jsPDF } = window.jspdf;
+const doc=new jsPDF({orientation:"landscape"});
+
+doc.text("LAPORAN DATA KONDISI KHUSUS",140,10,{align:'center'});
+
+doc.autoTable({
+html:'#tableKondisi',
+startY:20,
+styles:{fontSize:7}
+});
+
+doc.save("Data_Kondisi_Khusus.pdf");
+}
+
+// ================= REALTIME =================
+setInterval(render,1000);
+
+window.addEventListener("storage", function(e){
+if(e.key==="dataKondisi"){
+render();
+}
+});
+
+// INIT
+dataKecamatan();
+
+</script>
+
+</body>
+</html>

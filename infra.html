@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Data Infrastruktur Jalan</title>
+
+<style>
+:root{
+    --primary:#0d47a1;
+    --primary-hover:#1565c0;
+}
+
+body{
+    font-family:'Segoe UI', Arial, sans-serif;
+    background:#f4f7fb;
+    margin:0;
+    padding:20px;
+}
+
+#main-content{
+    max-width:1200px;
+    margin:auto;
+    background:white;
+    padding:30px;
+    border-radius:14px;
+    box-shadow:0 8px 25px rgba(0,0,0,0.08);
+}
+
+h3{
+    text-align:center;
+    color:var(--primary);
+    margin-bottom:30px;
+}
+
+.form-item{
+    display:grid;
+    grid-template-columns:220px auto;
+    align-items:center;
+    margin-bottom:12px;
+}
+
+input, select{
+    padding:6px;
+    border-radius:6px;
+    border:1px solid #ccc;
+    text-align:center;
+}
+
+button{
+    padding:6px 12px;
+    border:none;
+    border-radius:6px;
+    background:var(--primary);
+    color:white;
+    cursor:pointer;
+}
+
+button:hover{
+    background:var(--primary-hover);
+}
+
+.table-wrapper{
+    margin-top:25px;
+    overflow-x:auto;
+}
+
+table{
+    border-collapse:collapse;
+    width:100%;
+    font-size:13px;
+}
+
+th, td{
+    border:1px solid #ddd;
+    padding:5px;
+    text-align:center;
+}
+
+th{
+    background:var(--primary);
+    color:white;
+}
+</style>
+</head>
+<body>
+
+<div id="main-content"></div>
+
+<script>
+
+// PARAMETER
+const params = new URLSearchParams(window.location.search);
+let desa = params.get("wilayah") || "LOCARE";
+
+// DATA
+const bulanList=[
+"Januari","Februari","Maret","April","Mei","Juni",
+"Juli","Agustus","September","Oktober","November","Desember"
+];
+
+const tahunList=[2026,2027,2028,2029,2030];
+
+// FIELD INFRASTRUKTUR
+const fields=[
+{key:"aspal",label:"Jalan Aspal (m)"},
+{key:"aspal_rusak",label:"Jalan Aspal Rusak (m)"},
+{key:"paving",label:"Jalan Paving (m)"},
+{key:"paving_rusak",label:"Jalan Paving Rusak (m)"},
+{key:"makadam",label:"Jalan Makadam (m)"},
+{key:"makadam_rusak",label:"Jalan Makadam Rusak (m)"},
+{key:"tanah",label:"Jalan Tanah (m)"}
+];
+
+// STORAGE
+let data=JSON.parse(localStorage.getItem("dataJalan"))||{};
+if(!data[desa]) data[desa]=[];
+
+let editIndex=null;
+
+function save(){
+localStorage.setItem("dataJalan",JSON.stringify(data));
+}
+
+// FORM
+function formDesa(){
+
+const c=document.getElementById("main-content");
+
+c.innerHTML=`
+<h3>DATA INFRASTRUKTUR JALAN DESA ${desa}</h3>
+
+<form id="formDesaForm">
+
+<div class="form-item">
+<label>Bulan</label>
+<select name="bulan">${bulanList.map(b=>`<option>${b}</option>`).join('')}</select>
+</div>
+
+<div class="form-item">
+<label>Tahun</label>
+<select name="tahun">${tahunList.map(t=>`<option>${t}</option>`).join('')}</select>
+</div>
+
+${fields.map(f=>`
+<div class="form-item">
+<label>${f.label}</label>
+<input type="number" name="${f.key}">
+</div>`).join('')}
+
+<button type="submit">Simpan</button>
+</form>
+
+<hr>
+
+<label>Filter Bulan:</label>
+<select id="filterBulan">
+<option value="">Semua</option>
+${bulanList.map(b=>`<option>${b}</option>`).join('')}
+</select>
+
+<label>Filter Tahun:</label>
+<select id="filterTahun">
+<option value="">Semua</option>
+${tahunList.map(t=>`<option>${t}</option>`).join('')}
+</select>
+
+<button onclick="render()">Filter</button>
+<button onclick="exportPDF()">Export PDF</button>
+
+<div class="table-wrapper">
+<table>
+<thead>
+<tr>
+<th>No</th>
+<th>Bulan</th>
+<th>Tahun</th>
+${fields.map(f=>`<th>${f.label}</th>`).join('')}
+<th>Total</th>
+<th>Aksi</th>
+</tr>
+</thead>
+<tbody id="tbDesa"></tbody>
+</table>
+</div>
+`;
+
+const form=document.getElementById("formDesaForm");
+
+// SIMPAN
+form.onsubmit=function(e){
+e.preventDefault();
+
+let obj={
+bulan:form.bulan.value,
+tahun:form.tahun.value
+};
+
+fields.forEach(f=>{
+obj[f.key]=+form[f.key].value||0;
+});
+
+if(editIndex!==null){
+data[desa][editIndex]=obj;
+editIndex=null;
+}else{
+data[desa].push(obj);
+}
+
+save();
+render();
+form.reset();
+};
+
+render();
+}
+
+// RENDER
+function render(){
+
+const tb=document.getElementById("tbDesa");
+if(!tb) return;
+
+const fB=document.getElementById("filterBulan").value;
+const fT=document.getElementById("filterTahun").value;
+
+tb.innerHTML="";
+
+data[desa]
+.filter(r=>(!fB||r.bulan===fB)&&(!fT||r.tahun===fT))
+.forEach((r,i)=>{
+
+let total=fields.reduce((sum,f)=>sum+(r[f.key]||0),0);
+
+tb.innerHTML+=`
+<tr>
+<td>${i+1}</td>
+<td>${r.bulan}</td>
+<td>${r.tahun}</td>
+${fields.map(f=>`<td>${r[f.key]}</td>`).join('')}
+<td>${total}</td>
+<td>
+<button onclick="editRow(${i})">Edit</button>
+<button onclick="deleteRow(${i})" style="background:#c62828">Hapus</button>
+</td>
+</tr>`;
+});
+}
+
+// EDIT
+window.editRow=function(i){
+const r=data[desa][i];
+const form=document.getElementById("formDesaForm");
+
+form.bulan.value=r.bulan;
+form.tahun.value=r.tahun;
+
+fields.forEach(f=>{
+form[f.key].value=r[f.key];
+});
+
+editIndex=i;
+window.scrollTo({top:0,behavior:"smooth"});
+};
+
+// DELETE
+window.deleteRow=function(i){
+if(!confirm("Yakin hapus data?")) return;
+data[desa].splice(i,1);
+save();
+render();
+};
+
+// EXPORT
+function exportPDF(){
+const w=window.open('');
+w.document.write("<h3>DATA INFRASTRUKTUR JALAN DESA "+desa+"</h3>");
+w.document.write(document.querySelector("table").outerHTML);
+w.print();
+}
+
+// INIT
+formDesa();
+
+</script>
+
+</body>
+</html>

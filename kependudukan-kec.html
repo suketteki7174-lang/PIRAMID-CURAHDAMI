@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Data Kependudukan Kecamatan</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+
+<!-- FONT -->
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+
+<style>
+body{
+font-family:'Poppins',sans-serif;
+padding:20px;
+background:#f4f7f7;
+}
+
+/* TITLE */
+h3{
+text-align:center;
+margin-bottom:20px;
+color:#0a7c6b;
+}
+
+/* FILTER */
+.filter-div{
+margin-bottom:15px;
+background:white;
+padding:12px;
+border-radius:12px;
+box-shadow:0 4px 10px rgba(0,0,0,0.05);
+}
+
+select,button{
+padding:7px 10px;
+margin-right:10px;
+border-radius:8px;
+border:1px solid #ccc;
+font-family:'Poppins';
+}
+
+/* BUTTON */
+button{
+background:#0a7c6b;
+color:white;
+cursor:pointer;
+border:none;
+transition:0.2s;
+}
+
+button:hover{
+background:#086b5c;
+transform:scale(1.03);
+}
+
+/* TABLE */
+table{
+border-collapse:collapse;
+width:100%;
+font-size:12px;
+background:white;
+border-radius:10px;
+overflow:hidden;
+}
+
+th,td{
+border:1px solid #ddd;
+padding:6px;
+text-align:center;
+}
+
+/* HEADER */
+thead th{
+background:#0a7c6b;
+color:white;
+}
+
+thead tr:nth-child(2) th{
+background:#0f9d88;
+}
+
+/* ROW */
+tbody tr:hover{
+background:#e7f5f3;
+}
+
+/* FOOTER */
+tfoot td{
+font-weight:bold;
+background:#d8efec;
+}
+
+/* WRAPPER */
+.table-wrapper{
+overflow:auto;
+box-shadow:0 4px 12px rgba(0,0,0,0.05);
+border-radius:12px;
+margin-top:10px;
+}
+
+canvas{
+margin-top:30px;
+background:white;
+padding:10px;
+border-radius:12px;
+box-shadow:0 4px 10px rgba(0,0,0,0.05);
+}
+</style>
+</head>
+<body>
+
+<div id="main-content"></div>
+
+<script>
+
+// ================= DATA =================
+
+const desaList=[
+"CURAHPOH","JETIS","KUPANG","LOCARE","PAKUWESI",
+"PENAMBANGAN","PETUNG","PONCOGATI","SELOLEMBU",
+"SUMBER SALAK","SUMBER SUKO","CURAHDAMI"
+];
+
+const bulanList=[
+"Januari","Februari","Maret","April","Mei","Juni",
+"Juli","Agustus","September","Oktober","November","Desember"
+];
+
+const tahunList=[2026,2027,2028,2029,2030];
+
+const fields=[
+{key:"penduduk_awal",label:"Penduduk Awal Bulan ini"},
+{key:"lahir",label:"Lahir Bulan ini"},
+{key:"meninggal",label:"Meninggal Bulan ini"},
+{key:"pendatang",label:"Pendatang Bulan ini"},
+{key:"pindah",label:"Pindah Bulan ini"}
+];
+
+let data=JSON.parse(localStorage.getItem("dataKependudukan"))||{kependudukan:{}};
+
+// ================= MAIN =================
+
+function dataKecamatan(){
+
+const c=document.getElementById("main-content");
+
+c.innerHTML=`
+<h3>
+DATA KEPENDUDUKAN<br>
+<span style="font-size:14px;font-weight:normal;">
+KECAMATAN CURAHDAMI KABUPATEN BONDOWOSO
+</span>
+</h3>
+
+<div class="filter-div">
+<label>Bulan:</label>
+<select class="filterBulan">
+<option value="">-- Semua Bulan --</option>
+${bulanList.map(b=>`<option>${b}</option>`).join('')}
+</select>
+
+<label>Tahun:</label>
+<select class="filterTahun">
+<option value="">-- Semua Tahun --</option>
+${tahunList.map(t=>`<option>${t}</option>`).join('')}
+</select>
+
+<button class="btnFilter">Filter</button>
+<button class="btnPDF">Export PDF</button>
+<button class="btnReset">Reset Data</button>
+</div>
+
+<div class="table-wrapper">
+<table id="tableKecamatan">
+<thead>
+<tr>
+<th>No</th>
+<th>Desa</th>
+<th>Bulan</th>
+<th>Tahun</th>
+${fields.map(f=>`<th colspan="3">${f.label}</th>`).join('')}
+<th colspan="3">Penduduk Akhir</th>
+</tr>
+<tr>
+<th></th><th></th><th></th><th></th>
+${fields.map(()=>`<th>L</th><th>P</th><th>L+P</th>`).join('')}
+<th>L</th><th>P</th><th>L+P</th>
+</tr>
+</thead>
+<tbody id="tbKecamatan"></tbody>
+<tfoot id="tfootKecamatan"></tfoot>
+</table>
+</div>
+
+<canvas id="chartKecamatan"></canvas>
+`;
+
+render();
+}
+
+// ================= EVENT =================
+
+document.addEventListener("click", function(e){
+if(e.target.classList.contains("btnFilter")) render();
+if(e.target.classList.contains("btnPDF")) exportPDF();
+if(e.target.classList.contains("btnReset")) resetData();
+});
+
+// ================= RENDER =================
+
+function render(){
+
+data=JSON.parse(localStorage.getItem("dataKependudukan"))||{kependudukan:{}};
+
+const tb=document.getElementById("tbKecamatan");
+const tf=document.getElementById("tfootKecamatan");
+const filterB=document.querySelector('.filterBulan').value;
+const filterT=document.querySelector('.filterTahun').value;
+
+tb.innerHTML="";
+tf.innerHTML="";
+
+let no=0;
+
+let totalField={};
+fields.forEach(f=>{ totalField[f.key]={l:0,p:0,t:0}; });
+
+let totalAkhir={l:0,p:0,t:0};
+let grafikData={};
+desaList.forEach(d=>grafikData[d]=0);
+
+desaList.forEach(desa=>{
+
+const rows=(data.kependudukan?.[desa]||[]).filter(r=>
+(filterB===""||r.bulan===filterB) &&
+(filterT===""||r.tahun==filterT)
+);
+
+rows.forEach(r=>{
+no++;
+
+let akhirL=(r.penduduk_awal?.l||0)+(r.lahir?.l||0)+(r.pendatang?.l||0)
+-((r.meninggal?.l||0)+(r.pindah?.l||0));
+
+let akhirP=(r.penduduk_awal?.p||0)+(r.lahir?.p||0)+(r.pendatang?.p||0)
+-((r.meninggal?.p||0)+(r.pindah?.p||0));
+
+let akhirT=akhirL+akhirP;
+
+fields.forEach(f=>{
+const l=Number(r[f.key]?.l||0);
+const p=Number(r[f.key]?.p||0);
+totalField[f.key].l+=l;
+totalField[f.key].p+=p;
+totalField[f.key].t+=l+p;
+});
+
+totalAkhir.l+=akhirL;
+totalAkhir.p+=akhirP;
+totalAkhir.t+=akhirT;
+grafikData[desa]+=akhirT;
+
+tb.innerHTML+=`
+<tr>
+<td>${no}</td>
+<td>${desa}</td>
+<td>${r.bulan}</td>
+<td>${r.tahun}</td>
+${fields.map(f=>`
+<td>${r[f.key]?.l||0}</td>
+<td>${r[f.key]?.p||0}</td>
+<td>${(r[f.key]?.l||0)+(r[f.key]?.p||0)}</td>
+`).join('')}
+<td>${akhirL}</td>
+<td>${akhirP}</td>
+<td>${akhirT}</td>
+</tr>`;
+});
+
+});
+
+tf.innerHTML=`
+<tr>
+<td colspan="4">TOTAL</td>
+${fields.map(f=>`
+<td>${totalField[f.key].l}</td>
+<td>${totalField[f.key].p}</td>
+<td>${totalField[f.key].l + totalField[f.key].p}</td>
+`).join('')}
+<td>${totalAkhir.l}</td>
+<td>${totalAkhir.p}</td>
+<td>${totalAkhir.t}</td>
+</tr>`;
+}
+
+// ================= RESET =================
+
+function resetData(){
+if(confirm("Yakin ingin menghapus semua data kependudukan?")){
+localStorage.removeItem("dataKependudukan");
+data={kependudukan:{}};
+render();
+}
+}
+
+// ================= EXPORT PDF =================
+
+function exportPDF(){
+const { jsPDF } = window.jspdf;
+
+const doc = new jsPDF({
+orientation: "landscape",
+unit: "mm",
+format: "a4"
+});
+
+doc.text("Laporan Kependudukan Kecamatan", 14, 15);
+
+doc.autoTable({
+html: '#tableKecamatan',
+startY: 20,
+styles:{fontSize:7}
+});
+
+doc.save("laporan.pdf");
+}
+
+// ================= INIT =================
+
+dataKecamatan();
+
+</script>
+</body>
+</html>
